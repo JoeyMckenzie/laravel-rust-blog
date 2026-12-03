@@ -149,6 +149,42 @@ async fn home_shows_the_three_most_recent_posts(app: Application) -> laravel::Re
 }
 
 #[laravel::test]
+async fn curl_gets_the_home_page_as_text(app: Application) -> laravel::Result<()> {
+    create!(Post::factory() { slug: "older", title: "Older post", published_at: laravel::now() - 9.days() }).await?;
+    for (slug, days) in [("third", 3), ("second", 2), ("newest", 1)] {
+        create!(Post::factory() { slug: slug, title: format!("Post {slug}"), published_at: laravel::now() - days.days() })
+            .await?;
+    }
+    create!(Post::factory().draft() { title: "A draft" }).await?;
+
+    app.get("/")
+        .header("user-agent", "curl/8.7.1")
+        .await
+        .assert_ok()
+        .assert_header("content-type", "text/plain; charset=utf-8")
+        .assert_header_contains("vary", "User-Agent")
+        .assert_see("I'm Joey")
+        .assert_see("Post newest")
+        .assert_see("$ curl http://localhost/blog/third/index.md")
+        .assert_see("http://localhost/rss.xml")
+        .assert_dont_see("Older post")
+        .assert_dont_see("A draft");
+
+    app.get("/")
+        .header(
+            "user-agent",
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) curl/8 Chrome/131.0",
+        )
+        .await
+        .assert_ok()
+        .assert_header_contains("vary", "User-Agent")
+        .assert_inertia()
+        .component("home");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_archive_lists_every_published_post_without_drafts(app: Application) -> laravel::Result<()> {
     Post::factory().count(4).create().await?;
     create!(Post::factory().draft() { slug: "draft" }).await?;
