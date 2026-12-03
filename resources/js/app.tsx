@@ -4,6 +4,8 @@ import '@fontsource-variable/geist-mono';
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
 
+import { site } from '@/site';
+
 const reducedMotion = () => typeof window !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Every iOS browser runs WebKit, which places view transition snapshots without the browser's toolbar insets or the
@@ -27,6 +29,16 @@ void createInertiaApp({
         color: '#f0b46a',
     },
 });
+
+// For whoever opens devtools, once per page load, as the old site did. A format string can't read StyleX tokens, so
+// the colors repeat `primary` and `mutedForeground` from tokens.stylex.ts.
+if (typeof window !== 'undefined') {
+    console.log(
+        `%c${site.title}%c\nlaravel for rust + inertia + react + stylex\n${site.repo}`,
+        'color:#f0b46a;font-weight:600',
+        'color:#7d766c',
+    );
+}
 
 if (import.meta.env.DEV && typeof document !== 'undefined') {
     document.addEventListener('laravel:restarted', (event) => {
