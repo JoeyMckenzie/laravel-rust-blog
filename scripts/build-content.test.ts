@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 import sharp from 'sharp';
 
-import { heroSize, heroVariants, missingFiles, renderPost } from './build-content.ts';
+import { heroSize, heroVariants, missingFiles, renderPost, shareCard } from './build-content.ts';
 
 const post = (frontmatter: string, body = 'Hello.') => `---\n${frontmatter}\n---\n\n${body}\n`;
 const frontmatter = 'title: "Hello"\ndescription: "A post."\npubDate: 2025-02-13\ntags: [Rust, laravel]';
@@ -132,5 +132,28 @@ describe('heroVariants', () => {
             ['webp', 128, 64],
             ['webp', 640, 320],
         ]);
+    });
+});
+
+describe('shareCard', { timeout: 30_000 }, () => {
+    const card = { published_on: '2025-02-13', reading_minutes: 4, draft: false, tags: ['dotnet'] };
+
+    it('renders a 1200x630 PNG that keeps its amber bottom rule in frame, even for a long title', async () => {
+        const title = 'Clean architecture, Dapper, MediatR, and buzzword bingo (part 4)';
+        const image = sharp(await shareCard({ ...card, title }));
+
+        expect(await image.metadata()).toMatchObject({ format: 'png', width: 1200, height: 630 });
+        const { data, info } = await image.extract({ left: 600, top: 627, width: 1, height: 1 }).raw().toBuffer({
+            resolveWithObject: true,
+        });
+        expect([...data.subarray(0, 3)]).toEqual([0xf0, 0xb4, 0x6a]);
+        expect(info.channels).toBeGreaterThanOrEqual(3);
+    });
+
+    it('renders a different image for a different title, so its hashed name changes', async () => {
+        const first = await shareCard({ ...card, title: 'Hello' });
+        const second = await shareCard({ ...card, title: 'Hello again' });
+
+        expect(first.equals(second)).toBe(false);
     });
 });

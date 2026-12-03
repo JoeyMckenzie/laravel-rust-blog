@@ -34,6 +34,7 @@ async fn a_post_renders_its_body_tags_and_article_metadata(app: Application) -> 
         description: "Statically analyzed PHP.",
         html: "<p>Hello from the database.</p>",
         hero_image: "https://images.example.com/hero.webp",
+        share_image: "https://images.example.com/og/sharing-types-0123456789.png",
         published_at: published_at,
     })
     .await?;
@@ -54,7 +55,10 @@ async fn a_post_renders_its_body_tags_and_article_metadata(app: Application) -> 
         .title("Sharing types with PHPStan · joeymckenzie.tech")
         .meta("description", "Statically analyzed PHP.")
         .meta("og:type", "article")
-        .meta("og:image", "https://images.example.com/hero.webp")
+        .meta("og:image", "https://images.example.com/og/sharing-types-0123456789.png")
+        .meta("og:image:width", "1200")
+        .meta("og:image:height", "630")
+        .meta("og:image:alt", "Sharing types with PHPStan")
         .link("canonical", "http://localhost/blog/sharing-types")
         .schema("BlogPosting");
 

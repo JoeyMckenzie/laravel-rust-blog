@@ -1,9 +1,12 @@
 use laravel::head::schema::{BlogPosting, Person};
-use laravel::head::{Head, OgImage, OgType};
+use laravel::head::{Head, ImageType, OgImage, OgType};
 use laravel::model::{BelongsToMany, Faker, IntoCreate, create, factory, model};
 use laravel::time::{Timestamp, ToSpan};
 
 use crate::models::Tag;
+
+/// `SHARE_CARD` in scripts/build-content.ts.
+const SHARE_IMAGE_SIZE: (u32, u32) = (1200, 630);
 
 /// A blog post rendered from `content/blog/<slug>.md`. `posts:import` writes every column on deploy; a post with
 /// no `published_at` is a draft and never leaves the database.
@@ -17,6 +20,9 @@ pub struct Post {
     /// The hero's pixel size, rendered on its `<img>` so the page reserves its space before it loads.
     pub hero_width: Option<i32>,
     pub hero_height: Option<i32>,
+    /// The post's 1200x630 link-preview card, rendered by `npm run content:build`.
+    #[serde(skip)]
+    pub share_image: Option<String>,
     pub reading_minutes: i32,
     #[serde(skip)]
     pub markdown: String,
@@ -46,8 +52,18 @@ impl From<&Post> for Head {
             article = article.date_published(published_at);
             head = head.meta("article:published_time", published_at.to_string());
         }
-        if let Some(image) = &post.hero_image {
+        if let Some(image) = post.hero_image.as_ref().or(post.share_image.as_ref()) {
             article = article.image(image);
+        }
+        // Link previews use the share card, which carries the title; the hero has no text and may be any size.
+        if let Some(card) = &post.share_image {
+            head = head.og_image(
+                OgImage::new(card)
+                    .alt(&post.title)
+                    .size(SHARE_IMAGE_SIZE.0, SHARE_IMAGE_SIZE.1)
+                    .mime(ImageType::Png),
+            );
+        } else if let Some(image) = &post.hero_image {
             head = head.og_image(OgImage::new(image).alt(&post.title));
         }
 
