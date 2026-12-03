@@ -25,6 +25,7 @@ async fn a_post_serves_its_markdown_source(app: Application) -> laravel::Result<
         .await
         .assert_ok()
         .assert_header("content-type", "text/markdown; charset=utf-8")
+        .assert_header("link", "<http://localhost/blog/sharing-types>; rel=\"canonical\"")
         .assert_see("---\ntitle: \"Hi\"\n---\n\n# Hello\n");
     app.get("/blog/unfinished/index.md").await.assert_not_found();
 

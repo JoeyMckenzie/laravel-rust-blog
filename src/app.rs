@@ -1,5 +1,5 @@
 use laravel::foundation::ApplicationBuilder;
-use laravel::head::{Feed, Head, OgType, Robots, TwitterCard};
+use laravel::head::{Feed, Head, ImageType, OgImage, OgType, Robots, TwitterCard};
 use laravel::{Application, inertia, model};
 
 use crate::config::proxies::TrustedProxies;
@@ -23,6 +23,14 @@ pub fn configure() -> ApplicationBuilder {
                     .og_site_name(&config.app.name)
                     .twitter_card(TwitterCard::SummaryLargeImage)
                     .twitter_site("@_joeyMcKenzie")
+                    .twitter_creator("@_joeyMcKenzie")
+                    // The site's share card, from `npm run content:build`. Posts replace it with their own.
+                    .og_image(
+                        OgImage::new("/og.png")
+                            .alt(&config.app.name)
+                            .size(1200, 630)
+                            .mime(ImageType::Png),
+                    )
                     .feed(Feed::rss("/rss.xml").title(&config.app.name)),
             );
             head.errors(Head::new().robots([Robots::NoIndex, Robots::Follow]));

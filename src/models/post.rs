@@ -2,6 +2,7 @@ use laravel::head::schema::{BlogPosting, Person};
 use laravel::head::{Head, ImageType, OgImage, OgType};
 use laravel::model::{BelongsToMany, Faker, IntoCreate, create, factory, model};
 use laravel::time::{Timestamp, ToSpan};
+use laravel::url;
 
 use crate::models::Tag;
 
@@ -42,9 +43,12 @@ impl From<&Post> for Head {
         let mut article = BlogPosting::new()
             .headline(&post.title)
             .description(&post.description)
-            .author(Person::new().name("Joey McKenzie"));
+            .url(url::to(&format!("/blog/{}", post.slug)))
+            .author(Person::new().name("Joey McKenzie").url(url::to("/")));
+        // Previews show og:site_name and the share card beside the title, so it drops the " · site" suffix.
         let mut head = Head::new()
             .title(&post.title)
+            .og_title(&post.title)
             .description(&post.description)
             .og_type(OgType::Article);
 

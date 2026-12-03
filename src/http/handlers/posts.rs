@@ -37,7 +37,9 @@ pub async fn index(Query(filters): Query<PostFilters>) -> laravel::Result<Page> 
         .await?;
 
     head::merge(match &filters.tag {
+        // A tag's listing is its own page (the sitemap lists it), unlike a search, which stays on /blog.
         Some(tag) => Head::new()
+            .canonical_with_query(["tag"])
             .title(format!("Posts tagged {tag}"))
             .description(format!("Everything I've written about {tag}.")),
         None => Head::new()
