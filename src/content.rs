@@ -28,6 +28,8 @@ pub struct Entry {
     pub hero_width: Option<i32>,
     #[serde(default)]
     pub hero_height: Option<i32>,
+    #[serde(default)]
+    pub share_image: Option<String>,
     pub tags: Vec<String>,
     pub draft: bool,
     pub reading_minutes: i32,
@@ -82,19 +84,17 @@ async fn save(entry: &Entry, image_urls: &BTreeMap<String, String>) -> laravel::
                 .with_context(|| format!("{} has an invalid date", entry.slug))?,
         )
     };
-    let hero_image = entry
-        .hero_image
-        .as_ref()
-        .map(|path| image_urls.get(path).cloned().unwrap_or_else(|| path.clone()));
+    let uploaded = |path: &String| image_urls.get(path).cloned().unwrap_or_else(|| path.clone());
 
     let post = Post::update_or_create(
         Post::slug.eq(&entry.slug),
         create!(Post {
             title: &entry.title,
             description: &entry.description,
-            hero_image: hero_image,
+            hero_image: entry.hero_image.as_ref().map(uploaded),
             hero_width: entry.hero_width,
             hero_height: entry.hero_height,
+            share_image: entry.share_image.as_ref().map(uploaded),
             reading_minutes: entry.reading_minutes,
             markdown: &entry.markdown,
             html: link_images(&entry.html, image_urls),

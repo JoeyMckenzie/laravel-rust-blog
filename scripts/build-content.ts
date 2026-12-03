@@ -1,7 +1,8 @@
 // Renders every post in content/blog/ to HTML, highlighting code with Shiki's Tokyo Night theme, and writes one
 // manifest that `posts:import` loads into Postgres on deploy. Shiki runs here and only here, so pages serve
 // pre-highlighted HTML from the database and the browser never downloads a highlighter.
-import { access, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { access, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import rehypeShiki from '@shikijs/rehype';
@@ -14,6 +15,7 @@ import rehypeStringify from 'rehype-stringify';
 import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import remarkRehype from 'remark-rehype';
+import satori from 'satori';
 import sharp from 'sharp';
 import { unified } from 'unified';
 
@@ -24,6 +26,10 @@ const WORDS_PER_MINUTE = 200;
 // Smaller copies of each hero beside it as `<name>.<width>w.webp`: 128 for the 64px card thumbnails, 640 to 1536
 // for the post page's srcset (its 736px column at 2x). resources/js/components/hero.ts builds the same names.
 const HERO_WIDTHS = [128, 640, 1280, 1536];
+// Each post's link-preview card, named for a hash of its PNG so a changed card gets a new URL: posts:import skips
+// keys the disk already has, and X and LinkedIn cache previews by image URL.
+const SHARE_CARDS_DIR = 'og';
+const SHARE_CARD = { width: 1200, height: 630 };
 
 interface Post {
     slug: string;
@@ -34,6 +40,8 @@ interface Post {
     // The hero's pixel size, so the post page reserves its space before it loads.
     hero_width: number | null;
     hero_height: number | null;
+    // The post's link-preview card, `/images/og/<slug>-<hash>.png`.
+    share_image: string | null;
     tags: string[];
     draft: boolean;
     reading_minutes: number;
@@ -110,6 +118,7 @@ const renderPost = async (filename: string, source: string): Promise<Post> => {
         hero_image: data.heroImage ? String(data.heroImage) : null,
         hero_width: null,
         hero_height: null,
+        share_image: null,
         tags: (data.tags ?? []).map((tag: unknown) => String(tag).toLowerCase()),
         draft: data.draft === true,
         reading_minutes: Math.max(1, Math.ceil((content.match(/[A-Za-z'-]+/g)?.length ?? 0) / WORDS_PER_MINUTE)),
@@ -171,6 +180,84 @@ const heroVariants = async (heroImage: string, width: number, imagesDir = IMAGES
     );
 };
 
+// satori lays out a tree of plain { type, props } nodes, so the build needs no JSX. The colors and fonts are
+// tokens.stylex.ts's background, foreground, mutedForeground, primary, and border.
+type Node = { type: string; props: { style?: Record<string, unknown>; children?: string | Node | (string | Node)[] } };
+const node = (style: Record<string, unknown>, children: Node['props']['children']): Node => ({
+    type: 'div',
+    props: { style: { display: 'flex', ...style }, children },
+});
+
+const fonts = async () => {
+    const file = (pkg: string, name: string) => readFile(`node_modules/@fontsource/${pkg}/files/${name}`);
+    return [
+        { name: 'Geist', data: await file('geist', 'geist-latin-600-normal.woff'), weight: 600 as const },
+        {
+            name: 'Geist Mono',
+            data: await file('geist-mono', 'geist-mono-latin-400-normal.woff'),
+            weight: 400 as const,
+        },
+    ];
+};
+
+/** The post's 1200x630 link-preview card as a PNG: the site's name, the title, and a lowercase mono byline. */
+const shareCard = async (post: Pick<Post, 'title' | 'published_on' | 'reading_minutes' | 'draft' | 'tags'>) => {
+    const date = new Date(`${post.published_on}T00:00:00Z`).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        timeZone: 'UTC',
+    });
+    const byline = [post.draft ? 'draft' : date, `${post.reading_minutes} min read`, ...post.tags.slice(0, 1)];
+    const mono = { fontFamily: 'Geist Mono', fontSize: 28, letterSpacing: '0.02em', textTransform: 'lowercase' };
+
+    const card = node(
+        {
+            ...SHARE_CARD,
+            boxSizing: 'border-box',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            padding: '64px 72px',
+            backgroundColor: '#0e0d0c',
+            backgroundImage: 'radial-gradient(circle at 100% 0%, rgba(240, 180, 106, 0.16), transparent 55%)',
+            borderBottom: '10px solid #f0b46a',
+            color: '#e9e6e1',
+        },
+        [
+            node({ ...mono, color: '#7d766c' }, ['joeymckenzie', node({ color: '#f0b46a' }, '.'), 'tech']),
+            node(
+                {
+                    fontFamily: 'Geist',
+                    fontSize: post.title.length > 48 ? 64 : 76,
+                    fontWeight: 600,
+                    lineHeight: 1.1,
+                    letterSpacing: '-0.015em',
+                },
+                post.title,
+            ),
+            node(
+                { ...mono, gap: 18, color: '#7d766c' },
+                byline.flatMap((part, index) => [
+                    ...(index > 0 ? [node({ color: '#f0b46a' }, '/')] : []),
+                    node({}, part),
+                ]),
+            ),
+        ],
+    );
+    // satori types its input as a React element; the plain node tree is what it reads from one.
+    const svg = await satori(card as unknown as Parameters<typeof satori>[0], { ...SHARE_CARD, fonts: await fonts() });
+
+    return sharp(Buffer.from(svg)).png().toBuffer();
+};
+
+/** Writes the post's share card under content/images/og and returns its `/images/...` path. */
+const writeShareCard = async (post: Post, imagesDir = IMAGES_DIR) => {
+    const png = await shareCard(post);
+    const name = `${post.slug}-${createHash('sha256').update(png).digest('hex').slice(0, 10)}.png`;
+    await writeFile(join(imagesDir, SHARE_CARDS_DIR, name), png);
+    return `/images/${SHARE_CARDS_DIR}/${name}`;
+};
+
 const buildContent = async (): Promise<Post[]> => {
     const filenames = (await readdir(POSTS_DIR)).filter((filename) => filename.endsWith('.md')).sort();
     const posts = await Promise.all(
@@ -184,6 +271,10 @@ const buildContent = async (): Promise<Post[]> => {
     ).flat();
     if (broken.length > 0) throw new Error(`Posts link files the site doesn't serve:\n${broken.join('\n')}`);
 
+    // Regenerated every build, so cards for renamed or deleted posts don't linger and get uploaded.
+    await rm(join(IMAGES_DIR, SHARE_CARDS_DIR), { recursive: true, force: true });
+    await mkdir(join(IMAGES_DIR, SHARE_CARDS_DIR), { recursive: true });
+    await Promise.all(posts.map(async (post) => (post.share_image = await writeShareCard(post))));
     for (const post of posts) {
         const size = await heroSize(post.hero_image);
         post.hero_width = size?.width ?? null;
@@ -202,5 +293,5 @@ if (import.meta.main) {
     console.log(`Rendered ${posts.length} posts to ${MANIFEST}`);
 }
 
-export { heroSize, heroVariants, missingFiles, renderPost };
+export { heroSize, heroVariants, missingFiles, renderPost, shareCard };
 export type { Post };

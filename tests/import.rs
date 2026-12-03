@@ -13,6 +13,7 @@ fn entry(slug: &str, tags: &[&str], draft: bool) -> serde_json::Value {
         "hero_image": "/images/blog/hero.webp",
         "hero_width": 1200,
         "hero_height": 630,
+        "share_image": format!("/images/og/{slug}-0123456789.png"),
         "tags": tags,
         "draft": draft,
         "reading_minutes": 4,
@@ -25,6 +26,8 @@ fn write_content(dir: &std::path::Path, entries: &serde_json::Value) {
     std::fs::create_dir_all(dir.join("images/blog")).unwrap();
     std::fs::write(dir.join("images/blog/hero.webp"), b"hero").unwrap();
     std::fs::write(dir.join("images/blog/diagram.png"), b"diagram").unwrap();
+    std::fs::create_dir_all(dir.join("images/og")).unwrap();
+    std::fs::write(dir.join("images/og/first-0123456789.png"), b"card").unwrap();
     std::fs::write(dir.join("posts.json"), entries.to_string()).unwrap();
 }
 
@@ -65,6 +68,8 @@ async fn importing_loads_posts_and_points_images_at_the_public_disk(app: Applica
         .unwrap();
     assert_eq!(post.hero_image.as_deref(), Some(hero_url.as_str()));
     assert_eq!((post.hero_width, post.hero_height), (Some(1200), Some(630)));
+    let card_url = disk.url("images/og/first-0123456789.png").await?;
+    assert_eq!(post.share_image.as_deref(), Some(card_url.as_str()));
     assert!(post.html.contains(&format!("src=\"{diagram_url}\"")), "{}", post.html);
     assert_eq!(
         post.published_at.map(|at| at.to_string()).as_deref(),
