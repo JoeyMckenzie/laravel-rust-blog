@@ -114,6 +114,11 @@ pub async fn now_playing() -> Option<NowPlaying> {
     }
 }
 
+/// [`now_playing`], cached for 30 seconds so every visitor's poll costs Spotify one call at most.
+pub async fn cached_now_playing() -> laravel::Result<Option<NowPlaying>> {
+    cache::remember("spotify:now_playing", 30.seconds(), async || Ok(now_playing().await)).await
+}
+
 /// A config value that is present and non-empty, since `.env.example` ships the keys blank.
 #[must_use]
 pub fn set(value: Option<&str>) -> Option<&str> {
