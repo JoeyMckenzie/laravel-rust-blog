@@ -55,6 +55,8 @@ async fn a_post_renders_its_body_tags_and_article_metadata(app: Application) -> 
         .title("Sharing types with PHPStan · joeymckenzie.tech")
         .meta("description", "Statically analyzed PHP.")
         .meta("og:type", "article")
+        .meta("og:title", "Sharing types with PHPStan")
+        .meta("twitter:title", "Sharing types with PHPStan")
         .meta("og:image", "https://images.example.com/og/sharing-types-0123456789.png")
         .meta("og:image:width", "1200")
         .meta("og:image:height", "630")
@@ -129,6 +131,18 @@ async fn the_blog_filters_by_tag_and_search(app: Application) -> laravel::Result
 }
 
 #[laravel::test]
+async fn a_tag_listing_is_its_own_canonical_page_but_a_search_is_not(app: Application) {
+    app.get("/blog?tag=rust&utm_source=newsletter")
+        .await
+        .assert_head()
+        .link("canonical", "http://localhost/blog?tag=rust");
+    app.get("/blog?search=rust")
+        .await
+        .assert_head()
+        .link("canonical", "http://localhost/blog");
+}
+
+#[laravel::test]
 async fn old_tag_pages_redirect_to_the_filtered_blog(app: Application) -> laravel::Result<()> {
     app.get("/tags/rust")
         .await
@@ -142,12 +156,14 @@ async fn old_tag_pages_redirect_to_the_filtered_blog(app: Application) -> larave
 async fn home_shows_the_three_most_recent_posts(app: Application) -> laravel::Result<()> {
     Post::factory().count(7).create().await?;
 
-    app.get("/")
-        .await
+    let response = app.get("/").await;
+
+    response
         .assert_ok()
         .assert_inertia()
         .component("home")
         .has_count("posts", 3);
+    response.assert_head().schema("WebSite").schema("Person");
 
     Ok(())
 }

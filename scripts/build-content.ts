@@ -30,6 +30,11 @@ const HERO_WIDTHS = [128, 640, 1280, 1536];
 // keys the disk already has, and X and LinkedIn cache previews by image URL.
 const SHARE_CARDS_DIR = 'og';
 const SHARE_CARD = { width: 1200, height: 630 };
+const SITE_SHARE_CARD = 'public/og.png';
+const SITE_CARD = {
+    title: 'Writing about software, mostly.',
+    byline: ['joey mckenzie', 'software guy', 'cheap beer enjoyer'],
+};
 
 interface Post {
     slug: string;
@@ -200,15 +205,8 @@ const fonts = async () => {
     ];
 };
 
-/** The post's 1200x630 link-preview card as a PNG: the site's name, the title, and a lowercase mono byline. */
-const shareCard = async (post: Pick<Post, 'title' | 'published_on' | 'reading_minutes' | 'draft' | 'tags'>) => {
-    const date = new Date(`${post.published_on}T00:00:00Z`).toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        timeZone: 'UTC',
-    });
-    const byline = [post.draft ? 'draft' : date, `${post.reading_minutes} min read`, ...post.tags.slice(0, 1)];
+/** A 1200x630 link-preview card as a PNG: the site's name, a title, and a lowercase mono byline split by amber slashes. */
+const shareCard = async ({ title, byline }: { title: string; byline: string[] }) => {
     const mono = { fontFamily: 'Geist Mono', fontSize: 28, letterSpacing: '0.02em', textTransform: 'lowercase' };
 
     const card = node(
@@ -228,12 +226,12 @@ const shareCard = async (post: Pick<Post, 'title' | 'published_on' | 'reading_mi
             node(
                 {
                     fontFamily: 'Geist',
-                    fontSize: post.title.length > 48 ? 64 : 76,
+                    fontSize: title.length > 48 ? 64 : 76,
                     fontWeight: 600,
                     lineHeight: 1.1,
                     letterSpacing: '-0.015em',
                 },
-                post.title,
+                title,
             ),
             node(
                 { ...mono, gap: 18, color: '#7d766c' },
@@ -250,9 +248,20 @@ const shareCard = async (post: Pick<Post, 'title' | 'published_on' | 'reading_mi
     return sharp(Buffer.from(svg)).png().toBuffer();
 };
 
+/** The byline under a post's title on its card: the day it was published, its reading time, and its first tag. */
+const postByline = (post: Pick<Post, 'published_on' | 'reading_minutes' | 'draft' | 'tags'>) => {
+    const date = new Date(`${post.published_on}T00:00:00Z`).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        timeZone: 'UTC',
+    });
+    return [post.draft ? 'draft' : date, `${post.reading_minutes} min read`, ...post.tags.slice(0, 1)];
+};
+
 /** Writes the post's share card under content/images/og and returns its `/images/...` path. */
 const writeShareCard = async (post: Post, imagesDir = IMAGES_DIR) => {
-    const png = await shareCard(post);
+    const png = await shareCard({ title: post.title, byline: postByline(post) });
     const name = `${post.slug}-${createHash('sha256').update(png).digest('hex').slice(0, 10)}.png`;
     await writeFile(join(imagesDir, SHARE_CARDS_DIR, name), png);
     return `/images/${SHARE_CARDS_DIR}/${name}`;
@@ -275,6 +284,8 @@ const buildContent = async (): Promise<Post[]> => {
     await rm(join(IMAGES_DIR, SHARE_CARDS_DIR), { recursive: true, force: true });
     await mkdir(join(IMAGES_DIR, SHARE_CARDS_DIR), { recursive: true });
     await Promise.all(posts.map(async (post) => (post.share_image = await writeShareCard(post))));
+    // Every other page's card (src/app.rs), served from public/ at a fixed URL.
+    await writeFile(SITE_SHARE_CARD, await shareCard(SITE_CARD));
     for (const post of posts) {
         const size = await heroSize(post.hero_image);
         post.hero_width = size?.width ?? null;
@@ -293,5 +304,5 @@ if (import.meta.main) {
     console.log(`Rendered ${posts.length} posts to ${MANIFEST}`);
 }
 
-export { heroSize, heroVariants, missingFiles, renderPost, shareCard };
+export { heroSize, heroVariants, missingFiles, postByline, renderPost, shareCard };
 export type { Post };

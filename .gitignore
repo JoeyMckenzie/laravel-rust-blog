@@ -30,5 +30,6 @@
 # Hero image variants from `npm run content:build`
 /content/images/**/*.[0-9]*w.webp
 
-# Post share cards from `npm run content:build`
+# Share cards from `npm run content:build`: one per post, and public/og.png for every other page
 /content/images/og
+/public/og.png

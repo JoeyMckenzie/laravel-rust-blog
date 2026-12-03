@@ -1,5 +1,7 @@
 use std::fmt::Write;
 
+use laravel::head::schema::{Person, WebSite};
+use laravel::head::{self, Head};
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::url;
@@ -8,6 +10,13 @@ use crate::models::Post;
 use crate::spotify;
 
 const RECENT_POSTS: u64 = 3;
+
+/// Where else Joey is, matching `components/social-links.tsx`.
+const PROFILES: [(&str, &str); 3] = [
+    ("github", "https://github.com/joeymckenzie"),
+    ("x", "https://x.com/_joeyMcKenzie"),
+    ("linkedin", "https://linkedin.com/in/joeymckenzie"),
+];
 
 /// Terminal HTTP clients, which get the homepage as text instead of an HTML shell they can't run.
 const TERMINAL_CLIENTS: [&str; 4] = ["curl/", "Wget/", "HTTPie/", "xh/"];
@@ -31,6 +40,17 @@ pub async fn show(request: Request) -> laravel::Result<Response> {
             .into_response()
             .with_headers([("content-type", "text/plain; charset=utf-8"), vary])
     } else {
+        // Tells search engines whose site this is and which profiles are the same person.
+        head::merge(
+            Head::new()
+                .schema(WebSite::new().name(&laravel::config().app.name).url(url::to("/")))
+                .schema(
+                    Person::new()
+                        .name("Joey McKenzie")
+                        .url(url::to("/"))
+                        .same_as(PROFILES.map(|(_, profile)| profile)),
+                ),
+        );
         inertia::render("home", props! { posts })
             .with_headers([vary])
             .into_response()
@@ -64,10 +84,10 @@ async fn terminal_page(posts: &[Post]) -> laravel::Result<String> {
         ("blog", url::to("/blog")),
         ("rss", url::to("/rss.xml")),
         ("llms.txt", url::to("/llms.txt")),
-        ("github", "https://github.com/joeymckenzie".to_owned()),
-        ("x", "https://x.com/_joeyMcKenzie".to_owned()),
-        ("linkedin", "https://linkedin.com/in/joeymckenzie".to_owned()),
-    ] {
+    ]
+    .into_iter()
+    .chain(PROFILES.map(|(label, profile)| (label, profile.to_owned())))
+    {
         writeln!(page, "  {label:<10}{link}")?;
     }
 

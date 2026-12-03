@@ -15,6 +15,7 @@ async fn the_static_pages_render_with_their_own_metadata(app: Application) {
             .assert_head()
             .title(&format!("{title} · joeymckenzie.tech"))
             .has("description")
+            .meta("og:image", "http://localhost/og.png")
             .link("canonical", &format!("http://localhost{path}"));
     }
 }
